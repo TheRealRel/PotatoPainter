@@ -6,6 +6,7 @@ J="${JOTUNN:-$B/Jotunn.dll}"
 CSC="${CSC:-dotnet /usr/lib/dotnet/sdk/8.0.131/Roslyn/bincore/csc.dll}"
 python3 -I check_config_names.py src/*.cs || { echo "Build stopped: fix the setting names above."; exit 1; }
 python3 -I check_patches.py src/*.cs || { echo "Build stopped: a patch class above is never switched on."; exit 1; }
+python3 -I check_text.py src/*.cs || { echo "Build stopped: a text above is added to a switched-on object."; exit 1; }
 # Every rune drawing goes into the DLL as a resource named runes.<file>.
 RES=""; for f in assets/runes/*.png; do RES="$RES -resource:$f,runes.$(basename "$f")"; done
 # The Rúnakefli's model, its texture and its painted word (tools/kefli.py), as runakefli.<file>.
