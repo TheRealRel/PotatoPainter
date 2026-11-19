@@ -23,7 +23,7 @@ namespace PotatoPainter
     [NetworkCompatibility(CompatibilityLevel.EveryoneMustHaveMod, VersionStrictness.Minor)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Id = "potato.painter", Version = "1.0.0";
+        public const string Id = "potato.painter", Version = "1.0.2";
         // Saved in worlds and inventories: never rename.
         public const string ToolPrefab = "potato_runakefli";
         public const string TablePrefab = "_PotatoRunakefliPieceTable";
@@ -43,6 +43,7 @@ namespace PotatoPainter
         internal static PieceTable Table;
         internal static readonly HashSet<Paint> Doomed = new HashSet<Paint>();
         internal static readonly AccessTools.FieldRef<Player, PieceTable> BuildPieces = AccessTools.FieldRefAccess<Player, PieceTable>("m_buildPieces");
+        internal static readonly AccessTools.FieldRef<Player, GameObject> PlacementGhost = AccessTools.FieldRefAccess<Player, GameObject>("m_placementGhost");   // PlacementCheck runs the ghost's preview
         private static readonly Func<Player, bool> TakeInput = AccessTools.MethodDelegate<Func<Player, bool>>(AccessTools.Method(typeof(Player), "TakeInput"));
 
         // Each player's own (not synced). 0.4.10 (the user, 2026-11-01: "Player setting, off"): shadows cost about 1 ms a frame
@@ -176,6 +177,8 @@ namespace PotatoPainter
             Ground.Update();
             Panel.Update();
             GlowCap.Update();
+            Flat.Tick();
+            Grass.Tick();
         }
 
         // The Rúnakefli's remove: the topmost paint where you aim, with the game's own no-build and ward checks.
@@ -212,6 +215,10 @@ namespace PotatoPainter
             {
                 if (!Table || BuildPieces(__instance) != Table) return;
                 if (___m_placementMarkerInstance) ___m_placementMarkerInstance.SetActive(false);
+                // The ghost's preview and aim, right after the game placed or hid it (see Paint.Update for why not there).
+                var ghost = __instance == Player.m_localPlayer ? PlacementGhost(__instance) : null;
+                var paint = ghost ? ghost.GetComponent<Paint>() : null;
+                if (paint) paint.GhostUpdate(ghost.activeInHierarchy);
                 refused = null;
                 if (___m_placementStatus != Player.PlacementStatus.Valid) return;
                 // A symbol not unlocked yet can't be painted (the menu leaves it out; this covers a selection kept from before).

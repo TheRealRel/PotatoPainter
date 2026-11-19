@@ -26,6 +26,9 @@ namespace PotatoPainter
         internal static float PaintH, PaintS, PaintV, EtchH, EtchS, Glow, Size;
         // An etched rune's own light (RuneLight), on by default (the user, 2026-10-31).
         internal static bool Light = true;
+        // Grass left out under the next rune on the ground (Grass.cs), both kinds; off by default, as it slows FarLands'
+        // grass while such a rune is near.
+        internal static bool CutGrass;
         // Goes up on every change, so the placement preview redraws.
         internal static int Version;
 
@@ -37,6 +40,7 @@ namespace PotatoPainter
             if (painted) Color.RGBToHSV(Look.RedOchre, out PaintH, out PaintS, out PaintV);
             if (etched) { Color.RGBToHSV(Look.Ember, out EtchH, out EtchS, out _); Glow = 1f; Light = true; }
             Size = Paint.DefaultSize;
+            CutGrass = false;
             Version++;
         }
 
@@ -75,6 +79,7 @@ namespace PotatoPainter
                     case "gs": Glow = Mathf.Clamp(v, GlowMin, GlowMax); share = true; break;
                     case "sz": Size = Mathf.Clamp(v, SizeMin, SizeMax); break;
                     case "el": Light = v != 0f; break;
+                    case "cg": CutGrass = v != 0f; break;
                 }
             }
             // A strength kept before 0.4.4 becomes the same strength as a share of this colour's cap (with bloom, the lower one).
@@ -86,7 +91,7 @@ namespace PotatoPainter
         {
             if (!player) return;
             string F(float v) => v.ToString("0.####", CultureInfo.InvariantCulture);
-            player.m_customData[SaveKey] = $"ph={F(PaintH)};ps={F(PaintS)};pv={F(PaintV)};eh={F(EtchH)};es={F(EtchS)};gs={F(Glow)};sz={F(Size)};el={(Light ? 1 : 0)}";
+            player.m_customData[SaveKey] = $"ph={F(PaintH)};ps={F(PaintS)};pv={F(PaintV)};eh={F(EtchH)};es={F(EtchS)};gs={F(Glow)};sz={F(Size)};el={(Light ? 1 : 0)};cg={(CutGrass ? 1 : 0)}";
             Version++;
         }
     }
@@ -101,7 +106,7 @@ namespace PotatoPainter
         private static TMP_Text title;
         private static readonly Row[] rows = new Row[4];
         private static Image swatch;
-        private static GameObject lightButton;
+        private static GameObject lightButton, grassButton;
         private static bool syncing;
         private static bool? shown;   // the kind the sliders are laid out for (true = etched)
         private static Player loadedFor;
@@ -204,6 +209,13 @@ namespace PotatoPainter
                 if (tmp) tmp.text = label;
                 else { var legacy = lightButton.GetComponentInChildren<Text>(true); if (legacy) legacy.text = label; }
             }
+            if (grassButton)
+            {
+                string label = "Cut grass: " + (Settings.CutGrass ? "On" : "Off");
+                var tmp = grassButton.GetComponentInChildren<TMP_Text>(true);
+                if (tmp) tmp.text = label;
+                else { var legacy = grassButton.GetComponentInChildren<Text>(true); if (legacy) legacy.text = label; }
+            }
             // Each strip shows what moving its slider does: every hue, then grey to full colour, then dark to light (painted)
             // or the glow from faint to its cap (GlowCap).
             Paint(rows[0], x => Color.HSVToRGB(x, 1f, 1f));
@@ -218,6 +230,15 @@ namespace PotatoPainter
             if (!row.Strip) return;
             for (int x = 0; x < StripWidth; x++) row.Strip.SetPixel(x, 0, at(x / (StripWidth - 1f)));
             row.Strip.Apply(false);
+        }
+
+        // For the next rune placed; placed runes keep their own.
+        private static void ToggleGrass()
+        {
+            if (shown == null) return;
+            Settings.CutGrass = !Settings.CutGrass;
+            Settings.Save(Player.m_localPlayer);
+            Refresh();
         }
 
         private static void ToggleLight()
@@ -256,7 +277,7 @@ namespace PotatoPainter
             var window = ui;
             if (source && canvas && ((RectTransform)source.transform).rect.width < ((RectTransform)canvas.transform).rect.width * 0.8f) window = (RectTransform)source.transform;
             const float width = 340f, pad = 16f, labelWidth = 96f, valueWidth = 58f, rowHeight = 34f;
-            float height = pad + 34f + rowHeight * 4f + 50f + pad;
+            float height = pad + 34f + rowHeight * 4f + 50f + 44f + pad;
 
             panel = new GameObject("PotatoPainter_Panel", typeof(RectTransform));
             var rect = (RectTransform)panel.transform;
@@ -319,6 +340,11 @@ namespace PotatoPainter
             lightButton.name = "PotatoPainter_Light";
             Place((RectTransform)lightButton.transform, pad + 44f, y + 6f, 130f, 36f);
             lightButton.GetComponent<Button>().onClick.AddListener(ToggleLight);
+            // Both kinds: grass left out under the next rune on the ground, or not (Settings.CutGrass, Grass.cs).
+            grassButton = GUIManager.Instance.CreateButton("Cut grass: Off", rect, new Vector2(0f, 1f), new Vector2(0f, 1f), Vector2.zero, 170f, 36f);
+            grassButton.name = "PotatoPainter_Grass";
+            Place((RectTransform)grassButton.transform, pad, y + 50f, 170f, 36f);
+            grassButton.GetComponent<Button>().onClick.AddListener(ToggleGrass);
             panel.SetActive(false);
         }
 

@@ -22,12 +22,12 @@ namespace PotatoPainter
             KNormal = "PotatoPainter.Normal".GetStableHashCode(), KUp = "PotatoPainter.Up".GetStableHashCode(), KTree = "PotatoPainter.Tree".GetStableHashCode(),
             KSize = "PotatoPainter.Size".GetStableHashCode(), KColor = "PotatoPainter.Color".GetStableHashCode(), KLayer = "PotatoPainter.Layer".GetStableHashCode(),
             KGlow = "PotatoPainter.Glow".GetStableHashCode(), KLight = "PotatoPainter.Light".GetStableHashCode(),
-            KGlowShare = "PotatoPainter.GlowShare".GetStableHashCode();
+            KGlowShare = "PotatoPainter.GlowShare".GetStableHashCode(), KGrass = "PotatoPainter.Grass".GetStableHashCode();
 
         // The placement ghost's latest aim, read by OnPlaced on the same client right after the game places the piece.
         private static Frame aim; private static bool aimValid, aimFar; private static float aimTime; private static int aimLayer;
         private static float previewCost;   // seconds the last preview trace took
-        private static Rune aimRune; private static bool aimEtched; private static float aimSize = DefaultSize; private static Color aimCol, aimGlow; private static bool aimLit;
+        private static Rune aimRune; private static bool aimEtched; private static float aimSize = DefaultSize; private static Color aimCol, aimGlow; private static bool aimLit, aimCut;
 
         // Same rune on the same spot (centres closer than this share of its size, facing the same way): a repeat. Repeats
         // are left out when painting, and piles of them already in the world (test 0.1.2: 5 to 30 per spot, painted while
@@ -36,6 +36,7 @@ namespace PotatoPainter
 
         internal Rune Rune;
         internal Frame Frame; internal float Size; internal Color Col, Glow; internal int Layer;
+        internal bool CutGrass;   // grass left out under it where it lies on the ground (Grass.cs); runes from before 1.0.2 have it on
         internal bool Lit;   // an etched paint's own light (RuneLight); etched paints from before 0.4.3 have it on
         // Glow: the kept value is a share of the colour's cap (0.4.4 on) or an absolute strength (before).
         internal bool GlowShare;
@@ -61,6 +62,7 @@ namespace PotatoPainter
         private Vector3 lastEye = Vector3.positiveInfinity, lastDir; private float lastTurn; private int lastSettings = -1;
         private static readonly HarmonyLib.AccessTools.FieldRef<Player, int> PlaceRotation = HarmonyLib.AccessTools.FieldRefAccess<Player, int>("m_placeRotation");
         private static readonly HarmonyLib.AccessTools.FieldRef<Player, float> PlaceRotationDegrees = HarmonyLib.AccessTools.FieldRefAccess<Player, float>("m_placeRotationDegrees");
+
         private Vector3? ghostGrassAt;
 
         private float Lift => 0.004f + 0.002f * Layer;   // layers 2 mm apart, the newest on top (probe test 11)
@@ -101,6 +103,7 @@ namespace PotatoPainter
             zdo.Set(KCenter, aim.Center); zdo.Set(KNormal, aim.Normal); zdo.Set(KUp, aim.Up); zdo.Set(KTree, aim.Tree ? 1 : 0);
             zdo.Set(KSize, aimSize); zdo.Set(KColor, new Vector3(aimCol.r, aimCol.g, aimCol.b)); zdo.Set(KLayer, aimLayer);
             if (Etched) { zdo.Set(KGlow, new Vector3(aimGlow.r, aimGlow.g, aimGlow.b)); zdo.Set(KGlowShare, 1); zdo.Set(KLight, aimLit ? 1 : 2); }
+            zdo.Set(KGrass, aimCut ? 1 : 2);
             zdo.Set(KVersion, 1);
             zdo.SetPosition(aim.Center);
             transform.position = aim.Center;
@@ -130,6 +133,8 @@ namespace PotatoPainter
             // 1 on, 2 off; not set (before 0.4.3): on.
             Lit = Etched && zdo.GetInt(KLight, 1) != 2;
             GlowShare = Etched && zdo.GetInt(KGlowShare) == 1;
+            // 1 cut, 2 not; not set (before 1.0.2): cut, as they were.
+            CutGrass = zdo.GetInt(KGrass, 1) != 2;
             Layer = zdo.GetInt(KLayer);
             HasData = true;
             if (ClearPile()) return;
@@ -203,7 +208,7 @@ namespace PotatoPainter
                 if (built.Light) built.Objects.Add(built.Light);
             }
             if (Etched) Retint();   // the sun may have moved while it traced
-            Grass.Set(this, built.OnGround, Frame, Size);
+            Grass.Set(this, built.OnGround && CutGrass, Frame, Size);
         }
 
         // The sun dimming now (SunDim); true when it moved enough to redraw.
@@ -239,7 +244,11 @@ namespace PotatoPainter
 
         private void Update()
         {
-            if (ghost) { Preview(); return; }
+            // The ghost's preview runs from the game's ghost update (GhostUpdate), not here: with VPO and Adventure Backpacks
+            // patched into Player.UpdatePlacement, the game switches the ghost off in Update and on again in LateUpdate every
+            // frame (probes 1.0.2 to 1.0.4, 2026-11-16; seen with those two installed, which of them causes it isn't proven),
+            // so this Update never ran for it.
+            if (ghost) return;
             if (!HasData) return;
             if (job != null)
             {
@@ -284,14 +293,14 @@ namespace PotatoPainter
             preview?.Clear();
             // Grass is left out under the preview once the aim rests, and given back only when the aim leaves that spot
             // (test 0.1.7: the camera's own small movements gave it back and took it again twice a second, remaking four
-            // grass patches each time).
+            // grass patches each time). Only while the panel's "Cut grass" is on (Grass.cs).
             bool aimed = Trace.Aim(eye, dir, 50f, size, cam.transform.right, turn, out aim);
             float far = aimed && player ? Vector3.Distance(player.GetEyePoint(), aim.Center) : 0f;
             aimFar = aimed && player && far > player.m_maxPlaceDistance;
             aimValid = aimed && !aimFar;
-            aimTime = Time.time; aimRune = Rune; aimEtched = Etched; aimSize = size; aimCol = col; aimGlow = kept; aimLit = Etched && Settings.Light;
+            aimTime = Time.time; aimRune = Rune; aimEtched = Etched; aimSize = size; aimCol = col; aimGlow = kept; aimLit = Etched && Settings.Light; aimCut = Settings.CutGrass;
             if (!aimValid) { Grass.Clear(this); ghostGrassAt = null; if (previewLight) previewLight.enabled = false; return; }
-            if (ghostGrassAt.HasValue && Vector3.Distance(ghostGrassAt.Value, aim.Center) > 0.25f) { Grass.Clear(this); ghostGrassAt = null; }
+            if (ghostGrassAt.HasValue && (!aimCut || Vector3.Distance(ghostGrassAt.Value, aim.Center) > 0.25f)) { Grass.Clear(this); ghostGrassAt = null; }
             aimLayer = LayerAt(aim.Center, size, null);
             if (Etched)
             {
@@ -316,7 +325,7 @@ namespace PotatoPainter
                 previewLight.enabled = lit;
                 if (lit) { RuneLight.Setup(previewLight, size, glow); previewLight.transform.position = aim.Center + aim.Normal * RuneLight.Off; }
             }
-            if (!moved && !ghostGrassAt.HasValue && preview.OnGround) { Grass.Set(this, true, aim, size); ghostGrassAt = aim.Center; }
+            if (aimCut && !moved && !ghostGrassAt.HasValue && preview.OnGround) { Grass.Set(this, true, aim, size); ghostGrassAt = aim.Center; }
         }
 
         // On top of every loaded paint it overlaps (centres closer than 0.9 x their mean size, probe test 13).
@@ -330,7 +339,25 @@ namespace PotatoPainter
 
         private void OnDisable()
         {
-            if (!ghost) return;
+            // Still the game's ghost: switched off for a moment (see Update); GhostUpdate decides whether it's really hidden.
+            // Destroyed or replaced by another piece's ghost: the preview goes.
+            if (!ghost || Player.IsPlacementGhost(gameObject)) return;
+            HidePreview();
+        }
+
+        // Called after every Player.UpdatePlacementGhost (Plugin.PlacementCheck), in LateUpdate and from TryPlacePiece, when
+        // the game has just placed or hidden the ghost: shown, the preview traces (at most ten times a second, as before);
+        // hidden (no aim, not in build mode), the aim is dropped and the preview goes.
+        internal void GhostUpdate(bool shown)
+        {
+            if (Rune == null) return;
+            ghost = true;   // also before Start has run on a new ghost
+            if (shown) Preview();
+            else HidePreview();
+        }
+
+        private void HidePreview()
+        {
             aimValid = false;
             preview?.Clear(); preview = null;
             if (previewLight) previewLight.enabled = false;

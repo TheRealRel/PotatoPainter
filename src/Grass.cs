@@ -10,7 +10,17 @@
 // asks GetGroundInfo(point, out ground point, out normal, out heightmap, out biome) and skips the point when that returns
 // false. Right after that test this mod adds its own: skip the point when that clutter, rooted there, could reach over a
 // ground paint. ResetGrass(centre, radius) marks the patches there to be made again.
+// Each rune's own choice, saved with it (1.0.2; the user, 2026-11-18: "can cutting grass be a toggle for the side menu?",
+// then "Per rune" after test 1.0.3-grass-b; runes from before keep it cut: "Keep cut"). The transpiler is only in while
+// a loaded rune with the cut lies on the ground, and comes out Hold seconds after the last one went.
+// FarLands 1.4.1 and SteadyFrame (one shared GPU grass code) build grass on a background thread only while no other mod
+// patches GenerateVegPatch (GpuGrass.ForeignBuild, decompiled 2026-11-18), so with the cut on they build all grass the
+// game's slower way. Off, the transpiler isn't in at all. They look once per world and keep the answer in a static field
+// (GpuGrass._foreignChecked); Switch clears it so they look again at once (test 1.0.3-grass-a: with only the once-per-world
+// look the button did nothing until a reload). If that field is gone in a later version, a change shows from the next
+// world load on, and the panel says so.
 using System.Collections.Generic;
+using BepInEx.Bootstrap;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -37,6 +47,68 @@ namespace PotatoPainter
         private static readonly Dictionary<object, Area> areas = new Dictionary<object, Area>();
         private static Area[] list = new Area[0];
         internal static bool Hooked;
+        // The cut is in (the transpiler patched in by Switch).
+        internal static bool On { get; private set; }
+        private static Harmony harmony;
+        // Read when used: BepInEx loads PotatoPainter before FarLands, so a check in Awake never saw it (test 1.0.3-grass-b).
+        private static bool GpuGrass => Chainloader.PluginInfos.ContainsKey("ru.ivest.farlands") || Chainloader.PluginInfos.ContainsKey("ru.ivest.steadyframe");
+        // With FarLands each switch remakes all grass once, so the cut stays in this long after the last cut rune went
+        // (walking past a few runes doesn't switch it back and forth). Test 1.0.3-grass-c: each switch about 9 ms.
+        private const float Hold = 60f;
+        private static float emptySince = -1f;
+        private static bool broken;   // the game's clutter placement is laid out differently: never tried again
+
+        // Every frame (Plugin.LateUpdate): out once no cut rune has been near for Hold seconds.
+        internal static void Tick()
+        {
+            if (!On || areas.Count > 0) { emptySince = -1f; return; }
+            if (emptySince < 0f) emptySince = Time.time;
+            else if (Time.time - emptySince > Hold) Switch(false);
+        }
+
+        // Puts the cut in or takes it out.
+        private static void Switch(bool on)
+        {
+            if (on == On || (on && broken)) return;
+            var target = AccessTools.Method(typeof(ClutterSystem), "GenerateVegPatch");
+            var tr = AccessTools.Method(typeof(Patch), "Transpiler");
+            if (target == null || tr == null) { broken = true; Plugin.Log.LogWarning("Grass stays under ground paint: the game's clutter placement (ClutterSystem.GenerateVegPatch) wasn't found."); return; }
+            if (harmony == null) harmony = new Harmony(Plugin.Id + ".grass");
+            if (on)
+            {
+                Hooked = false;
+                harmony.Patch(target, transpiler: new HarmonyMethod(tr));
+                if (!Hooked) { broken = true; harmony.Unpatch(target, tr); return; }   // laid out differently: the transpiler logged why
+            }
+            else harmony.Unpatch(target, tr);
+            On = on;
+            var cs = ClutterSystem.instance;
+            if (cs && GpuGrass && AskAgain())
+            {
+                // Cut in: they remake all grass the game's way themselves (BuildPass). Cut out: they don't remake what the
+                // game built meanwhile, so it's remade here, once, for them to build.
+                if (!on) cs.ResetGrass(Vector3.zero, float.MaxValue);
+            }
+            if (cs) foreach (var a in areas.Values) cs.ResetGrass(a.Center, a.Half + ResetReach);
+        }
+
+        // Makes FarLands / SteadyFrame look for other mods' grass patches again (each carries its own copy of GpuGrass).
+        private static bool warned;
+        private static bool AskAgain()
+        {
+            bool any = false;
+            foreach (var asm in System.AppDomain.CurrentDomain.GetAssemblies())
+            {
+                System.Type t;
+                try { t = asm.GetType("ValheimMods.Shared.GpuGrass", false); } catch { continue; }
+                var f = t?.GetField("_foreignChecked", BindingFlags.Static | BindingFlags.NonPublic);
+                if (f == null || f.FieldType != typeof(ClutterSystem)) continue;
+                f.SetValue(null, null);
+                any = true;
+            }
+            if (!any && !warned) { warned = true; Plugin.Log.LogWarning("FarLands or SteadyFrame couldn't be asked to look at the grass again: a change to cut grass shows from the next world load."); }
+            return any;
+        }
 
         // Leaves clutter out under this paint (key: the paint or the ghost), or brings it back with on = false.
         internal static void Set(object key, bool on, Frame f, float size)
@@ -49,7 +121,9 @@ namespace PotatoPainter
             if (on)
             {
                 var a = new Area { Center = f.Center, Normal = f.Normal, Up = f.Up, Side = Vector3.Cross(f.Normal, f.Up), Half = size * 0.5f };
-                areas[key] = a; Reset(a);
+                areas[key] = a;
+                list = areas.Values.ToArray();
+                if (On) Reset(a); else Switch(true);   // Switch remakes every area's patches
             }
             list = areas.Values.ToArray();
         }
@@ -63,6 +137,7 @@ namespace PotatoPainter
 
         private static void Reset(Area a)
         {
+            if (!On) return;   // nothing left out: nothing to remake
             if (!ClutterSystem.instance) return;   // leaving the world: nothing to remake
             ClutterSystem.instance.ResetGrass(a.Center, a.Half + ResetReach);
         }
@@ -114,7 +189,6 @@ namespace PotatoPainter
             return r;
         }
 
-        [HarmonyPatch(typeof(ClutterSystem), "GenerateVegPatch")]
         private static class Patch
         {
             private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)

@@ -31,15 +31,15 @@ Paint runes and Norse symbols onto your walls, floors, rocks, trees and the grou
 
 ![](https://raw.githubusercontent.com/TheRealRel/PotatoPainter/main/docs/images/icon-hand.png)
 
-**The panel** sits beside the build menu. Pick the colour with Hue, Saturation and Brightness (Glow for etched runes), and the size from 0.25 to 2 m. Default puts it back to red ochre, or ember for etched runes, at 0.5 m. Painted and etched runes keep their own colour, and everything is saved with your character.
+**The panel** sits beside the build menu. Pick the colour with Hue, Saturation and Brightness (Glow for etched runes), and the size from 0.25 to 2 m. Default puts it back to red ochre, or ember for etched runes, at 0.5 m. Painted and etched runes keep their own colour, and everything is saved with your character. Cut grass sets whether grass is left out under the next rune you place on the ground. Each rune keeps its own choice.
 
 ![The Rúnakefli's build menu and panel](https://raw.githubusercontent.com/TheRealRel/PotatoPainter/main/docs/images/panel.jpg)
 
-**Paint goes almost anywhere:** on building pieces (other mods' too), rocks, tree bark and the ground. On a tree only the bark takes paint, never the leaves or needles, and the rune sways with the trunk. On the ground it follows every bump, and the grass under it is left out so it stays visible. Dungeons are left alone.
+**Paint goes almost anywhere:** on building pieces (other mods' too), rocks, tree bark and the ground. On a tree only the bark takes paint, never the leaves or needles, and the rune sways with the trunk. On the ground it follows every bump. With Cut grass on, the grass under it is left out; with it off, tall grass can cover parts of it, so short grass, dirt and paths show it best. Dungeons are left alone.
 
 ![Hand prints on two trees](https://raw.githubusercontent.com/TheRealRel/PotatoPainter/main/docs/images/trees.jpg)
 
-![Etched symbols glowing on the ground at night](https://raw.githubusercontent.com/TheRealRel/PotatoPainter/main/docs/images/ground.jpg)
+![Runes on two rocks at night, and two painted symbols in the grass, the right one with its grass cut](https://raw.githubusercontent.com/TheRealRel/PotatoPainter/main/docs/images/ground.jpg)
 
 - **Layers:** a new rune over an old one goes on top, so you can stack colours and sizes. The same rune in the same colour and size on the same spot is refused.
 - **Taking it away:** middle mouse with the Rúnakefli takes the topmost rune you aim at and gives its Coal and Resin back. Wards and no-build areas count, as they do for the hammer.

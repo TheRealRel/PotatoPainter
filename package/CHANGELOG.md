@@ -1,3 +1,9 @@
+## 1.0.2
+- Fixed: the Rúnakefli could refuse every spot with "Nothing to paint on there" alongside some other mods.
+- Fixed: with Valheim Performance Optimizations, walls could cover parts of the paint on them. Painted pieces are now drawn without its wall wobble.
+- Added: a "Cut grass" button in the panel. Each rune keeps its own choice of whether grass is left out under it. Runes placed before keep their grass cut.
+- Changed: with FarLands or SteadyFrame, their faster grass now only gives way while a rune with cut grass is near.
+
 ## 1.0.1
 - Page fix: the mod page no longer shows a stray picture at the end.
 

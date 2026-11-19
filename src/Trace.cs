@@ -31,9 +31,12 @@ namespace PotatoPainter
         internal readonly List<Renderer> Strokes = new List<Renderer>(), Halos = new List<Renderer>();   // every detail level's
         internal GameObject Light;                                // an etched paint's rune light (RuneLight), or null
         internal bool OnGround;                                   // some of it lies on the ground (Grass.cs)
+        internal readonly List<Renderer> Flattened = new List<Renderer>();   // host renderers drawn flat for it (Flat.cs)
 
         internal void Clear()
         {
+            foreach (var r in Flattened) Flat.Release(r);
+            Flattened.Clear();
             foreach (var (group, level, r) in Registered)
             {
                 if (!group) continue;
@@ -55,7 +58,8 @@ namespace PotatoPainter
         internal const string Prefix = "PotatoPainter ";
         internal static readonly int Mask = LayerMask.GetMask("Default", "static_solid", "Default_small", "piece", "terrain", "vehicle", "piece_nonsolid");
 
-        internal sealed class Surface { internal Vector3[] V; internal int[] T; internal Renderer R; internal Material[] TriMat; internal Vector2[] UV2; internal Matrix4x4 RToLocal, RNormalToLocal; }
+        // Vpo: drawn with one of VPO's swapped shaders, whose ripple Flat.cs takes off under paint.
+        internal sealed class Surface { internal Vector3[] V; internal int[] T; internal Renderer R; internal Material[] TriMat; internal Vector2[] UV2; internal Matrix4x4 RToLocal, RNormalToLocal; internal bool Vpo; }
 
         // One drawable version of a host: a detail level of one of its LOD groups (new, worn, broken), or its plain renderers.
         private sealed class Level
@@ -142,7 +146,12 @@ namespace PotatoPainter
                         lv.HasParent = lv.Parent; 
                         if (lv.HasParent) { lv.ToLocal = lv.Parent.worldToLocalMatrix; lv.NormalToLocal = lv.Parent.localToWorldMatrix.transpose; }
                         foreach (var sf in lv.Surfaces)
-                            if (sf.R) { sf.RToLocal = sf.R.transform.worldToLocalMatrix; sf.RNormalToLocal = sf.R.transform.localToWorldMatrix.transpose; }
+                            if (sf.R)
+                            {
+                                sf.RToLocal = sf.R.transform.worldToLocalMatrix; sf.RNormalToLocal = sf.R.transform.localToWorldMatrix.transpose;
+                                // Read here on the game's thread; Compute (any thread) only reads the flag.
+                                sf.Vpo = sf.R.sharedMaterials.Any(m => m && m.shader && m.shader.name.StartsWith("VPO/", StringComparison.Ordinal));
+                            }
                     }
                 // The host the centre is painted on (the paint goes when it's destroyed), known before Compute so a host
                 // destroyed while it runs still takes the paint with it.
@@ -293,6 +302,9 @@ namespace PotatoPainter
                     var lv = sh.Lv; int k = sh.K; var verts = sh.Verts; var normals = sh.Normals; var ok = sh.Ok; var corners = sh.Corners; var bary = sh.Bary; var owner = sh.Owner;
                     var hostMat = sh.HostMat; var hostR = sh.HostR;
                     if (!hosts[k].Root || (lv.HasParent && !lv.Parent)) continue;
+                    // The models this sheet lies on, drawn flat while it's there if VPO ripples them (Flat.cs).
+                    foreach (var s in lv.Surfaces)
+                        if (s.Vpo && s.R && !built.Flattened.Contains(s.R) && Flat.Hold(s.R)) built.Flattened.Add(s.R);
                     // Trees: bent on the CPU exactly like the bark's triangles, when the bark has no flutter or push and every
                     // point landed on that one bark renderer (probe test 14). Otherwise drawn still.
                     bool sway = Bend.Sways(hostMat);
@@ -669,7 +681,7 @@ namespace PotatoPainter
                     Vector3 a = s.V[s.T[i]], b = s.V[s.T[i + 1]], c = s.V[s.T[i + 2]];
                     if ((Closest(center, a, b, c) - center).sqrMagnitude <= r2) { keep.Add(s.T[i]); keep.Add(s.T[i + 1]); keep.Add(s.T[i + 2]); if (s.TriMat != null) keepMat.Add(s.TriMat[i / 3]); }
                 }
-                if (keep.Count > 0) list.Add(new Surface { V = s.V, T = keep.ToArray(), R = s.R, TriMat = s.TriMat != null ? keepMat.ToArray() : null, UV2 = s.UV2, RToLocal = s.RToLocal, RNormalToLocal = s.RNormalToLocal });
+                if (keep.Count > 0) list.Add(new Surface { V = s.V, T = keep.ToArray(), R = s.R, TriMat = s.TriMat != null ? keepMat.ToArray() : null, UV2 = s.UV2, RToLocal = s.RToLocal, RNormalToLocal = s.RNormalToLocal, Vpo = s.Vpo });
             }
             return list;
         }
