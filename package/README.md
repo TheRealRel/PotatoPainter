@@ -4,7 +4,7 @@ Paint runes and Norse symbols onto your walls, floors, rocks, trees and the grou
 
 ![](https://raw.githubusercontent.com/TheRealRel/PotatoPainter/main/docs/images/icon-kefli.png)
 
-**The Rúnakefli** is made at the workbench from 1 Hard Antler, 5 Ancient Bark, 10 Raspberries, 10 Blueberries and 3 Withered Bone. Equip it like the hammer and its build menu opens with four tabs: Runes: Painted, Runes: Etched, Symbols: Painted and Symbols: Etched. Aim, click and the rune goes on. The mouse wheel turns it, just as it turns a piece.
+**The Rúnakefli** is made at the workbench from 1 Hard Antler, 5 Ancient Bark, 10 Raspberries, 10 Blueberries and 3 Withered Bone. It can be upgraded twice, like the hammer, for 2 Ancient Bark, 3 Raspberries, 3 Blueberries and 1 Withered Bone, then twice that. Equip it like the hammer and its build menu opens with four tabs: Runes: Painted, Runes: Etched, Symbols: Painted and Symbols: Etched. Aim, click and the rune goes on. The mouse wheel turns it, just as it turns a piece.
 
 ![The Rúnakefli in hand at night, its word glowing on the shaft](https://raw.githubusercontent.com/TheRealRel/PotatoPainter/main/docs/images/runakefli-hand.jpg) ![The Rúnakefli's own word, etched on a wall](https://raw.githubusercontent.com/TheRealRel/PotatoPainter/main/docs/images/runakefli-word.jpg)
 

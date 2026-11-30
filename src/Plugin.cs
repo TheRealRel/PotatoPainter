@@ -23,14 +23,18 @@ namespace PotatoPainter
     [NetworkCompatibility(CompatibilityLevel.EveryoneMustHaveMod, VersionStrictness.Minor)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Id = "potato.painter", Version = "1.0.2";
+        public const string Id = "potato.painter", Version = "1.0.3";
         // Saved in worlds and inventories: never rename.
         public const string ToolPrefab = "potato_runakefli";
         public const string TablePrefab = "_PotatoRunakefliPieceTable";
 
         // The Rúnakefli's recipe (the user's, 2026-10-30), at the workbench.
-        private static readonly (string item, int amount)[] Recipe =
-            { ("HardAntler", 1), ("ElderBark", 5), ("Raspberry", 10), ("Blueberries", 10), ("WitheredBone", 3) };
+        // perLevel: what an upgrade costs. The Rúnakefli is made from the game's Hammer, which goes to level 3 since
+        // Valheim 1.0 (100 more durability a level; its own recipe asks 1 Wood and 1 Stone a level). The game counts the
+        // per-level amount once for level 2 and twice for level 3 (Piece.Requirement.GetAmount). With 0 everywhere,
+        // as before 1.0.3, the upgrades were free.
+        private static readonly (string item, int amount, int perLevel)[] Recipe =
+            { ("HardAntler", 1, 0), ("ElderBark", 5, 2), ("Raspberry", 10, 3), ("Blueberries", 10, 3), ("WitheredBone", 3, 1) };
         // What a rune costs (the user, 2026-10-30): Coal for the paint (soot and charcoal were real rune paints), and Resin
         // as well for an etched one, which glows. Given back when the Rúnakefli takes the rune away again.
         private static readonly (string item, int amount)[] PaintedCost = { ("Coal", 1) };
@@ -111,9 +115,9 @@ namespace PotatoPainter
                 CraftingStation = "piece_workbench",
                 PieceTable = TablePrefab,
             };
-            foreach (var (item, amount) in Recipe)
+            foreach (var (item, amount, perLevel) in Recipe)
             {
-                if (PrefabManager.Instance.GetPrefab(item)) config.AddRequirement(new RequirementConfig(item, amount, 0, true));
+                if (PrefabManager.Instance.GetPrefab(item)) config.AddRequirement(new RequirementConfig(item, amount, perLevel, true));
                 else Log.LogWarning($"The Rúnakefli's recipe item {item} wasn't found; it's left out of the recipe this session.");
             }
             var tool = new CustomItem(ToolPrefab, "Hammer", config);
