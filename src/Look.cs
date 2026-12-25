@@ -109,7 +109,15 @@ namespace PotatoPainter
                 haloLooked = true;
                 const string shader = "Particles/Standard Unlit2";
                 bool Additive(Material x) => x && x.shader && x.shader.name == shader && x.HasProperty("_DstBlend") && x.GetFloat("_DstBlend") == 1f && x.HasProperty("_SrcBlend") && x.GetFloat("_SrcBlend") == 5f;
-                var found = Resources.FindObjectsOfTypeAll<Material>().Where(Additive).ToList();
+                // Other mods can bundle their own copy of this shader (same name) with their own "embers"; such a copy
+                // draws the opaque squares above (1.0.4: a mod's "embers" was picked and etched runes showed dark
+                // squares). The game's own shader is the one most loaded materials use, so only its materials count.
+                var all = Resources.FindObjectsOfTypeAll<Material>().Where(x => x && x.shader && x.shader.name == shader).ToList();
+                var copies = all.GroupBy(x => x.shader).OrderByDescending(g => g.Count()).ToList();
+                Shader game = copies.Count > 0 ? copies[0].Key : null;
+                if (copies.Count > 1)
+                    Plugin.Log.LogInfo($"Glow halo: {copies.Count} copies of {shader} are loaded (used by {string.Join(", ", copies.Select(g => g.Count()))} materials); using the game's, the most used one.");
+                var found = all.Where(x => x.shader == game && Additive(x)).ToList();
                 halo = found.FirstOrDefault(x => x.name == "embers")
                     ?? found.FirstOrDefault(x => x.shaderKeywords.Length == 1 && x.shaderKeywords[0] == "_ALPHABLEND_ON" && x.GetFloat("_SoftParticlesEnabled") == 0f);
                 if (!halo) Plugin.Log.LogWarning($"Glow halo off this session: none of the game's additive {shader} materials is loaded ({found.Count} found).");
